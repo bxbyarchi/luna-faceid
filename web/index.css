@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #831f21;
+  --color-brand-dark: #5b1416;
+  --color-brand-light: #f8ecea;
+  --color-cream: #f6e7c8;
+  --font-sans: "Montserrat", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html, body { background: #faf7f6; color: #241b1b; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
