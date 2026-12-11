@@ -1,0 +1,78 @@
+# Luna Garden Face ID on your own server: app + PostgreSQL + Caddy (automatic HTTPS) + nightly backups.
+# First start: ./install.sh   Update: ./install.sh again (or: git pull && docker compose up -d --build)
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://luna:${POSTGRES_PASSWORD:?run ./install.sh first}@postgres:5432/luna_faceid?sslmode=disable
+      PORT: "3000"
+      TRUST_PROXY: "1"
+      PHOTO_KEEP_DAYS: ${PHOTO_KEEP_DAYS:-90}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    # Only reachable from the server itself; the outside world comes in through Caddy.
+    ports:
+      - "127.0.0.1:${APP_PORT:-3010}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "3" } }
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: luna
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./install.sh first}
+      POSTGRES_DB: luna_faceid
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U luna -d luna_faceid"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "2" } }
+
+  # HTTPS with a free Let's Encrypt certificate for DOMAIN, renewed automatically.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: ["https"]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [app]
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "2" } }
+
+  # Nightly database dump (includes kiosk photos) into ./backups, kept 14 days.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: luna
+      PGPASSWORD: ${POSTGRES_PASSWORD:?run ./install.sh first}
+      PGDATABASE: luna_faceid
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-4}
+    volumes:
+      - ./backups:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: { driver: json-file, options: { max-size: "2m", max-file: "2" } }
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

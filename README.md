@@ -59,19 +59,64 @@
 Telegram-уведомления: создайте бота у @BotFather, добавьте его в чат управляющих и узнайте id чата (например, через
 @getmyid_bot). Затем в Render → сервис → **Environment** впишите `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID`.
 
-## Запуск на своём сервере
+## Запуск на своём сервере (VPS)
+
+Нужен сервер с Ubuntu 22.04/24.04 (или Debian), от 1 ГБ памяти, и доступ к нему по SSH под `root`.
+Установка ставит Docker (если его нет), базу данных, приложение, https и ночные копии базы.
+
+1. Подключитесь к серверу:
 
 ```bash
-cp .env.example .env
+ssh root@IP-СЕРВЕРА
 ```
 
-Впишите в `.env` строку подключения `DATABASE_URL` и запустите:
+2. Скачайте приложение. Репозиторий приватный: GitHub спросит **Username** (ваш логин GitHub) и **Password** —
+   туда вставляется не пароль, а токен (github.com → Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate, доступ только к `luna-faceid`, право Contents: Read-only).
 
 ```bash
-docker build -t luna-faceid . && docker run -d --restart unless-stopped -p 3000:3000 --env-file .env luna-faceid
+git clone https://github.com/bxbyarchi/luna-faceid.git /opt/luna-faceid
 ```
 
-Перед приложением нужен https-прокси (Caddy или nginx). Пример с Caddy есть в CRM: `docs/DEPLOY.md`.
+3. Запустите установку:
+
+```bash
+cd /opt/luna-faceid && ./install.sh
+```
+
+Через 3–7 минут скрипт напишет адрес вида `https://188-116-20-71.sslip.io`: это ваш IP с бесплатным именем,
+домен покупать не нужно. Если есть свой домен, направьте его A-запись на сервер и запустите так:
+
+```bash
+cd /opt/luna-faceid && DOMAIN=faceid.ваш-домен.kg ./install.sh
+```
+
+Если порты 80/443 уже заняты другой программой (например, CRM со своим https), скрипт остановится и подскажет,
+что делать.
+
+**Обновление** до новой версии:
+
+```bash
+cd /opt/luna-faceid && git pull && ./install.sh
+```
+
+**Telegram-уведомления:** впишите `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` в файл `/opt/luna-faceid/.env`
+и снова запустите `./install.sh`.
+
+**Копии базы** (вместе с фото отметок) делаются каждую ночь в `/opt/luna-faceid/backups` и хранятся 14 дней.
+Копия прямо сейчас:
+
+```bash
+cd /opt/luna-faceid && docker compose run --rm -e RUN_ONCE=1 backup
+```
+
+Восстановление из копии (заменит текущие данные):
+
+```bash
+cd /opt/luna-faceid && docker compose exec -T postgres pg_restore -U luna -d luna_faceid --clean --if-exists < backups/ИМЯ-ФАЙЛА.dump
+```
+
+Журнал приложения: `docker compose logs --tail 100 app`.
 
 ## Для разработчика
 
