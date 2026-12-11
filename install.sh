@@ -10,6 +10,12 @@ if ! command -v docker >/dev/null 2>&1; then
   say "Устанавливаю Docker…"
   curl -fsSL https://get.docker.com | sh
 fi
+# Small servers (1–2 GB) can run out of memory while building: add a 2 GB swap file once.
+mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+if [ "$mem_mb" -lt 2500 ] && ! swapon --show | grep -q . && [ ! -f /swapfile ]; then
+  say "Памяти ${mem_mb} МБ — добавляю файл подкачки 2 ГБ…"
+  (fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048) && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
 docker compose version >/dev/null 2>&1 || { echo "Нужен Docker Compose v2 (docker compose). Обновите Docker."; exit 1; }
 
 if [ ! -f .env ]; then
